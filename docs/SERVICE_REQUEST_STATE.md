@@ -1,0 +1,15 @@
+# Service Request State Diagram
+```mermaid
+stateDiagram-v2
+ [*] --> PENDING
+ PENDING --> APPROVED
+ PENDING --> REJECTED
+ PENDING --> CANCELLED
+ APPROVED --> IN_SERVICE
+ APPROVED --> CANCELLED
+ IN_SERVICE --> COMPLETED
+ IN_SERVICE --> CANCELLED
+ COMPLETED --> [*]
+ REJECTED --> [*]
+ CANCELLED --> [*]
+```

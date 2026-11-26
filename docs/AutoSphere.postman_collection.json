@@ -1,0 +1,171 @@
+{
+  "info": {
+    "name": "AutoSphere API",
+    "_postman_id": "autosphere-minorproject-api",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api"
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health"
+      }
+    },
+    {
+      "name": "Register owner",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Demo Owner\",\"email\":\"owner@example.com\",\"password\":\"Owner@12345\",\"phone\":\"9876543210\"}"
+        },
+        "url": "{{baseUrl}}/auth/register"
+      }
+    },
+    {
+      "name": "Login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"admin@autosphere.local\",\"password\":\"Admin@12345\"}"
+        },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    {
+      "name": "My profile",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/owners/me"
+      }
+    },
+    {
+      "name": "Create vehicle",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"make\":\"Honda\",\"modelName\":\"City\",\"modelYear\":2024,\"registrationNumber\":\"KA01AB1234\",\"vin\":\"DEMO1234567890123\",\"colour\":\"White\",\"fuelType\":\"Petrol\",\"transmission\":\"CVT\",\"mileageKm\":12000,\"purchaseDate\":\"2024-01-15\",\"nextServiceDate\":\"2026-12-01\",\"warrantyStatus\":\"Active\"}"
+        },
+        "url": "{{baseUrl}}/vehicles"
+      }
+    },
+    {
+      "name": "List vehicles",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/vehicles"
+      }
+    },
+    {
+      "name": "Create service request",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"vehicleId\":1,\"serviceType\":\"General service\",\"description\":\"Periodic maintenance\",\"preferredDate\":\"2026-12-01\"}"
+        },
+        "url": "{{baseUrl}}/service-requests"
+      }
+    },
+    {
+      "name": "List appointments",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/appointments"
+      }
+    },
+    {
+      "name": "Public test-drive booking",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"modelSlug\":\"honda-city\",\"customerName\":\"Demo Customer\",\"email\":\"demo@example.com\",\"phone\":\"9876543210\",\"preferredDate\":\"2026-12-01\",\"preferredTime\":\"10:00\",\"notes\":\"Morning slot preferred\"}"
+        },
+        "url": "{{baseUrl}}/test-drives"
+      }
+    },
+    {
+      "name": "Admin dashboard",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/dashboard"
+      }
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "AutoSphere",
+  "short_name": "AutoSphere",
+  "description": "Vehicle ownership and service management",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#07111d",
+  "theme_color": "#07111d",
+  "icons": [
+    {"src": "/autos-app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
+}
