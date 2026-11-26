@@ -12,20 +12,21 @@
     "cap:ios": "npx cap open ios"
   },
   "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/core": "^7.4.3",
+    "@capacitor/ios": "^7.4.3",
     "axios": "^1.7.9",
+    "gsap": "^3.12.5",
+    "jspdf": "^2.5.2",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.1",
-    "gsap": "^3.12.5",
-    "@capacitor/core": "^7.4.3",
-    "@capacitor/android": "^7.4.3",
-    "@capacitor/ios": "^7.4.3",
-    "jspdf": "^2.5.2"
+    "react-router-dom": "^6.28.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.4.3",
     "@vitejs/plugin-react": "^4.3.4",
-    "vite": "^6.0.5",
-    "@capacitor/cli": "^7.4.3"
+    "typescript": "^5.8.3",
+    "vite": "^6.0.5"
   }
 }
