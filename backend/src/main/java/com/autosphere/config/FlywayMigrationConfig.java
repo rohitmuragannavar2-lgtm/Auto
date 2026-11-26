@@ -1,7 +1,7 @@
+
 package com.autosphere.config;
 
 import org.flywaydb.core.Flyway;
-import org.flywaydb.core.api.MigrationInfo;
 import org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -13,6 +13,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Collections;
 
 @Configuration
 public class FlywayMigrationConfig {
@@ -28,8 +30,7 @@ public class FlywayMigrationConfig {
             "service_feedback",
             "owner_notifications",
             "audit_events",
-            "service_job_items"
-    );
+            "service_job_items");
 
     @Bean
     public FlywayMigrationStrategy flywayMigrationStrategy() {
@@ -37,6 +38,7 @@ public class FlywayMigrationConfig {
     }
 
     private void migrateSafely(Flyway flyway) {
+
         List<String> checksumMismatches = findChecksumMismatches(flyway);
 
         if (checksumMismatches.isEmpty()) {
@@ -45,28 +47,38 @@ public class FlywayMigrationConfig {
         }
 
         if (checksumMismatches.size() != 1
-                || !LEGACY_MIGRATION_VERSION.equals(checksumMismatches.get(0))) {
+                || !LEGACY_MIGRATION_VERSION.equals(
+                        checksumMismatches.get(0))) {
+
             throw new IllegalStateException(
                     "Flyway checksum mismatch detected for migration(s) "
                             + checksumMismatches
-                            + ". Restore the original migration files before starting AutoSphere."
-            );
+                            + ". Restore the original migration files "
+                            + "before starting AutoSphere.");
         }
 
-        verifyV3SchemaExists(flyway.getConfiguration().getDataSource());
+        verifyV3SchemaExists(
+                flyway.getConfiguration().getDataSource());
+
         flyway.repair();
         flyway.migrate();
     }
 
     private List<String> findChecksumMismatches(Flyway flyway) {
+
         List<String> mismatches = new ArrayList<>();
 
         var validation = flyway.validateWithResult();
+
         for (var error : validation.invalidMigrations) {
+
             if (error.version != null
                     && error.errorDetails != null
-                    && error.errorDetails.message != null
-                    && error.errorDetails.message.toLowerCase(java.util.Locale.ROOT).contains("checksum")) {
+                    && error.errorDetails.errorMessage != null
+                    && error.errorDetails.errorMessage
+                            .toLowerCase(Locale.ROOT)
+                            .contains("checksum")) {
+
                 mismatches.add(error.version);
             }
         }
@@ -75,33 +87,50 @@ public class FlywayMigrationConfig {
     }
 
     private void verifyV3SchemaExists(DataSource dataSource) {
-        String placeholders = String.join(",", java.util.Collections.nCopies(V3_TABLES.size(), "?"));
+
+        String placeholders = String.join(
+                ",",
+                Collections.nCopies(V3_TABLES.size(), "?"));
+
         String sql = "SELECT COUNT(*) FROM information_schema.tables "
-                + "WHERE table_schema = DATABASE() AND table_name IN (" + placeholders + ")";
+                + "WHERE table_schema = DATABASE() "
+                + "AND table_name IN (" + placeholders + ")";
 
         try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+                PreparedStatement statement = connection.prepareStatement(sql)) {
 
             for (int i = 0; i < V3_TABLES.size(); i++) {
-                statement.setString(i + 1, V3_TABLES.get(i));
+                statement.setString(
+                        i + 1,
+                        V3_TABLES.get(i));
             }
 
             try (ResultSet resultSet = statement.executeQuery()) {
-                int existingTables = resultSet.next() ? resultSet.getInt(1) : 0;
+
+                int existingTables = resultSet.next()
+                        ? resultSet.getInt(1)
+                        : 0;
 
                 if (existingTables != V3_TABLES.size()) {
+
                     throw new IllegalStateException(
-                            "V3 checksum mismatch detected, but not all V3 tables exist. "
-                                    + "Automatic repair cancelled. Expected "
-                                    + V3_TABLES.size() + " tables; found " + existingTables + "."
-                    );
+                            "V3 checksum mismatch detected, "
+                                    + "but not all V3 tables exist. "
+                                    + "Automatic repair cancelled. "
+                                    + "Expected "
+                                    + V3_TABLES.size()
+                                    + " tables; found "
+                                    + existingTables
+                                    + ".");
                 }
             }
+
         } catch (SQLException exception) {
+
             throw new IllegalStateException(
-                    "Could not verify the existing V3 schema. Flyway repair was cancelled.",
-                    exception
-            );
+                    "Could not verify the existing V3 schema. "
+                            + "Flyway repair was cancelled.",
+                    exception);
         }
     }
 }
