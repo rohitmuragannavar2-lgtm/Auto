@@ -129,8 +129,23 @@ export default function Dashboard({
     vehicleId: '',
     appointmentDate: '',
     appointmentTime: '10:00',
-    serviceType: services[0]
+    serviceType: services[0],
+    pickupRequired: true,
+    dropRequired: true,
+    pickupAddress: '',
+    dropAddress: ''
   });
+
+  const [quickPickupForm, setQuickPickupForm] = useState({
+    vehicleId: '',
+    serviceType: services[0],
+    preferredDate: new Date().toISOString().slice(0, 10),
+    pickupRequired: true,
+    dropRequired: true,
+    pickupAddress: '',
+    dropAddress: ''
+  });
+  const [showQuickPickup, setShowQuickPickup] = useState(false);
 
   const [pform, setPform] = useState({
     name: user?.name || '',
@@ -409,6 +424,61 @@ export default function Dashboard({
     }, 'Service request submitted with selected parts and tracking.');
   }
 
+  async function submitQuickPickup(e) {
+    e.preventDefault();
+    await act(async () => {
+      await api.post('/service-requests', {
+        vehicleId: Number(quickPickupForm.vehicleId),
+        serviceType: quickPickupForm.serviceType,
+        description: 'Doorstep Pickup & Drop Service Booking',
+        preferredDate: quickPickupForm.preferredDate || null,
+        pickupRequired: quickPickupForm.pickupRequired,
+        dropRequired: quickPickupForm.dropRequired,
+        pickupAddress: quickPickupForm.pickupRequired ? quickPickupForm.pickupAddress : null,
+        dropAddress: quickPickupForm.dropRequired ? (quickPickupForm.dropAddress || quickPickupForm.pickupAddress) : null,
+        selectedItems: []
+      });
+      setShowQuickPickup(false);
+      setQuickPickupForm({
+        vehicleId: '',
+        serviceType: services[0],
+        preferredDate: new Date().toISOString().slice(0, 10),
+        pickupRequired: true,
+        dropRequired: true,
+        pickupAddress: '',
+        dropAddress: ''
+      });
+    }, 'Pickup & drop booked! Admin will assign your authorized person and issue your passkey.');
+  }
+
+  async function submitAppointment(e) {
+    e.preventDefault();
+    await act(async () => {
+      await api.post('/appointments', {
+        vehicleId: Number(aform.vehicleId),
+        appointmentDate: aform.appointmentDate,
+        appointmentTime: aform.appointmentTime,
+        serviceType: aform.serviceType,
+        pickupRequired: aform.pickupRequired,
+        dropRequired: aform.dropRequired,
+        pickupAddress: aform.pickupRequired ? aform.pickupAddress : null,
+        dropAddress: aform.dropRequired ? (aform.dropAddress || aform.pickupAddress) : null
+      });
+      setAform({
+        vehicleId: '',
+        appointmentDate: '',
+        appointmentTime: '10:00',
+        serviceType: services[0],
+        pickupRequired: true,
+        dropRequired: true,
+        pickupAddress: '',
+        dropAddress: ''
+      });
+    }, aform.pickupRequired || aform.dropRequired
+      ? 'Appointment & pickup/drop booked! Track live status & passkey below.'
+      : 'Appointment request submitted.');
+  }
+
   async function uploadDocument(e) {
     e.preventDefault();
     if (!docFile) return;
@@ -655,14 +725,141 @@ export default function Dashboard({
                     <p className="eyebrow dark">LIVE VEHICLE LOGISTICS</p>
                     <h2>Pickup & drop navigation & passkey security</h2>
                   </div>
+                  {isOwner && pickupRequests.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      onClick={() => setShowQuickPickup(!showQuickPickup)}
+                    >
+                      <Plus size={16} /> {showQuickPickup ? 'Hide booking form' : 'Book pickup & drop'}
+                    </button>
+                  )}
                 </div>
 
-                {pickupRequests.length === 0 ? (
-                  <div className="empty">
-                    <Navigation />
-                    <b>No pickup or drop bookings yet</b>
-                    <span>Enable Vehicle Pickup or Drop when submitting a service request to activate live tracking.</span>
+                <div className="pickup-howto-banner">
+                  <div>
+                    <b>1. Book Pickup / Drop</b>
+                    <small>Select Pickup or Drop and enter your address below (or inside Appointments / Service booking).</small>
                   </div>
+                  <div>
+                    <b>2. Receive Driver & Passkey</b>
+                    <small>Admin assigns the authorized person (name, phone, ID proof) and sends your 6-digit Customer Passkey here & in Notifications.</small>
+                  </div>
+                  <div>
+                    <b>3. Match Passkey & Handover</b>
+                    <small>Ask the pickup/drop person for their passkey. Enter it to verify both match before handing over your vehicle.</small>
+                  </div>
+                </div>
+
+                {isOwner && (pickupRequests.length === 0 || showQuickPickup) && (
+                  <form className="form-panel" onSubmit={submitQuickPickup}>
+                    <h3>Book vehicle pickup & drop</h3>
+                    <div className="form-grid">
+                      <label>
+                        Vehicle
+                        <select
+                          required
+                          value={quickPickupForm.vehicleId}
+                          onChange={(e) => setQuickPickupForm({ ...quickPickupForm, vehicleId: e.target.value })}
+                        >
+                          <option value="">Select vehicle</option>
+                          {vehicles.map((v) => (
+                            <option key={v.id} value={v.id}>{vehicleName(v.id)}</option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label>
+                        Service type
+                        <select
+                          value={quickPickupForm.serviceType}
+                          onChange={(e) => setQuickPickupForm({ ...quickPickupForm, serviceType: e.target.value })}
+                        >
+                          {services.map((x) => <option key={x}>{x}</option>)}
+                        </select>
+                      </label>
+
+                      <label>
+                        Preferred date
+                        <input
+                          type="date"
+                          required
+                          min={new Date().toISOString().slice(0, 10)}
+                          value={quickPickupForm.preferredDate}
+                          onChange={(e) => setQuickPickupForm({ ...quickPickupForm, preferredDate: e.target.value })}
+                        />
+                      </label>
+
+                      <div className="pickup-booking-box wide">
+                        <div className="pickup-toggles">
+                          <label className="checkbox-pill">
+                            <input
+                              type="checkbox"
+                              checked={quickPickupForm.pickupRequired}
+                              onChange={(e) => setQuickPickupForm({ ...quickPickupForm, pickupRequired: e.target.checked })}
+                            />
+                            <span>Vehicle Pickup (Live GPS + Passkey)</span>
+                          </label>
+                          <label className="checkbox-pill">
+                            <input
+                              type="checkbox"
+                              checked={quickPickupForm.dropRequired}
+                              onChange={(e) => setQuickPickupForm({ ...quickPickupForm, dropRequired: e.target.checked })}
+                            />
+                            <span>Vehicle Drop After Service</span>
+                          </label>
+                        </div>
+
+                        <div className="form-grid" style={{ marginTop: 12 }}>
+                          {quickPickupForm.pickupRequired && (
+                            <label>
+                              Pickup Address
+                              <input
+                                required
+                                value={quickPickupForm.pickupAddress}
+                                onChange={(e) => setQuickPickupForm({ ...quickPickupForm, pickupAddress: e.target.value })}
+                                placeholder="Flat / Street / Landmark for vehicle pickup"
+                              />
+                            </label>
+                          )}
+                          {quickPickupForm.dropRequired && (
+                            <label>
+                              Drop Address
+                              <input
+                                required
+                                value={quickPickupForm.dropAddress}
+                                onChange={(e) => setQuickPickupForm({ ...quickPickupForm, dropAddress: e.target.value })}
+                                placeholder="Address for vehicle drop delivery"
+                              />
+                            </label>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="btn-primary"
+                      disabled={!vehicles.length || (!quickPickupForm.pickupRequired && !quickPickupForm.dropRequired)}
+                    >
+                      Confirm Pickup & Drop Booking
+                    </button>
+                    {!vehicles.length && (
+                      <p className="muted" style={{ marginTop: 8 }}>
+                        Add a vehicle in My vehicles first to book pickup & drop.
+                      </p>
+                    )}
+                  </form>
+                )}
+
+                {pickupRequests.length === 0 ? (
+                  !isOwner && (
+                    <div className="empty">
+                      <Navigation />
+                      <b>No pickup or drop bookings yet</b>
+                      <span>Customer bookings with Pickup or Drop enabled will appear here for dispatch and passkey assignment.</span>
+                    </div>
+                  )
                 ) : (
                   pickupRequests.map((req) => (
                     <PickupNavigationTracker
@@ -1101,15 +1298,12 @@ export default function Dashboard({
             {/* APPOINTMENTS */}
             {t === 'appointments' && (isOwner || isAdmin) && (
               <>
-                <div className="panel-heading"><h2>Appointments</h2></div>
+                <div className="panel-heading"><h2>Appointments & Vehicle Pickup / Drop</h2></div>
 
                 {isOwner && (
                   <form
                     className="form-panel"
-                    onSubmit={e => {
-                      e.preventDefault();
-                      act(() => api.post('/appointments', aform), 'Appointment request submitted.');
-                    }}
+                    onSubmit={submitAppointment}
                   >
                     <h3>Book a service appointment</h3>
 
@@ -1138,11 +1332,103 @@ export default function Dashboard({
                         Time
                         <input type="time" required value={aform.appointmentTime} onChange={e => setAform({ ...aform, appointmentTime: e.target.value })} />
                       </label>
+
+                      <div className="pickup-booking-box wide">
+                        <div className="pickup-toggles">
+                          <label className="checkbox-pill">
+                            <input
+                              type="checkbox"
+                              checked={aform.pickupRequired}
+                              onChange={e => setAform({ ...aform, pickupRequired: e.target.checked })}
+                            />
+                            <span>Vehicle Pickup (Live Tracking & Passkey)</span>
+                          </label>
+                          <label className="checkbox-pill">
+                            <input
+                              type="checkbox"
+                              checked={aform.dropRequired}
+                              onChange={e => setAform({ ...aform, dropRequired: e.target.checked })}
+                            />
+                            <span>Vehicle Drop After Service</span>
+                          </label>
+                        </div>
+
+                        {(aform.pickupRequired || aform.dropRequired) && (
+                          <div className="form-grid" style={{ marginTop: 12 }}>
+                            {aform.pickupRequired && (
+                              <label>
+                                Pickup Address
+                                <input
+                                  required
+                                  value={aform.pickupAddress}
+                                  onChange={e => setAform({ ...aform, pickupAddress: e.target.value })}
+                                  placeholder="Flat / Street / Landmark for vehicle pickup"
+                                />
+                              </label>
+                            )}
+                            {aform.dropRequired && (
+                              <label>
+                                Drop Address
+                                <input
+                                  required
+                                  value={aform.dropAddress}
+                                  onChange={e => setAform({ ...aform, dropAddress: e.target.value })}
+                                  placeholder="Address for vehicle drop delivery"
+                                />
+                              </label>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
 
-                    <button className="btn-primary" disabled={!vehicles.length}>Request appointment</button>
+                    <button className="btn-primary" disabled={!vehicles.length} style={{ marginTop: 12 }}>
+                      {aform.pickupRequired || aform.dropRequired
+                        ? 'Book Appointment with Pickup / Drop'
+                        : 'Request appointment'}
+                    </button>
                   </form>
                 )}
+
+                {/* PICKUP & DROP SECTION RIGHT AFTER SERVICE APPOINTMENT */}
+                <div className="panel-heading" style={{ marginTop: 28 }}>
+                  <div>
+                    <p className="eyebrow dark">PICKUP & DROP TRACKING</p>
+                    <h2>Pickup, drop & passkey verification</h2>
+                  </div>
+                </div>
+
+                <div className="pickup-howto-banner">
+                  <div>
+                    <b>1. Enable Pickup / Drop above</b>
+                    <small>Check Pickup or Drop when booking your service appointment and enter your address.</small>
+                  </div>
+                  <div>
+                    <b>2. Admin Issues Driver Proof & Passkey</b>
+                    <small>Admin assigns the authorized driver (contact + ID proof) and sends your 6-digit passkey here & in Notifications.</small>
+                  </div>
+                  <div>
+                    <b>3. Match Passkey Before Handover</b>
+                    <small>Verify that the authorized person’s passkey matches your Customer Passkey before handing over your car.</small>
+                  </div>
+                </div>
+
+                {pickupRequests.length > 0 && pickupRequests.map((req) => (
+                  <PickupNavigationTracker
+                    key={`appt-track-${req.id}`}
+                    request={req}
+                    role={user?.role}
+                    onUpdated={load}
+                    onNotify={(text) => {
+                      setMsg(text);
+                      loadNotifications();
+                    }}
+                  />
+                ))}
+
+                <div className="panel-heading" style={{ marginTop: 24 }}>
+                  <h2>Scheduled appointments</h2>
+                </div>
 
                 {appointments.length ? table(
                   ['Appointment', 'Vehicle', 'Service', 'Status', 'Action'],

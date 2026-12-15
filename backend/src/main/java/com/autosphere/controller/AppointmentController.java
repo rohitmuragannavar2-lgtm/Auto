@@ -3,11 +3,14 @@ package com.autosphere.controller;
 
 import com.autosphere.model.Appointment;
 import com.autosphere.model.Owner;
+import com.autosphere.model.ServiceRequest;
 import com.autosphere.model.Vehicle;
 
 import com.autosphere.repository.AppointmentRepository;
 import com.autosphere.repository.OwnerRepository;
+import com.autosphere.repository.ServiceRequestRepository;
 import com.autosphere.repository.VehicleRepository;
+import com.autosphere.service.NotificationHelper;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -30,22 +33,32 @@ public class AppointmentController {
     private final AppointmentRepository appointments;
     private final OwnerRepository owners;
     private final VehicleRepository vehicles;
+    private final ServiceRequestRepository serviceRequests;
+    private final NotificationHelper notifications;
 
     public AppointmentController(
             AppointmentRepository appointments,
             OwnerRepository owners,
-            VehicleRepository vehicles) {
+            VehicleRepository vehicles,
+            ServiceRequestRepository serviceRequests,
+            NotificationHelper notifications) {
 
         this.appointments = appointments;
         this.owners = owners;
         this.vehicles = vehicles;
+        this.serviceRequests = serviceRequests;
+        this.notifications = notifications;
     }
 
     public record Input(
             @NotNull Long vehicleId,
             @NotNull LocalDate appointmentDate,
             @NotNull LocalTime appointmentTime,
-            @NotBlank String serviceType
+            @NotBlank String serviceType,
+            Boolean pickupRequired,
+            Boolean dropRequired,
+            String pickupAddress,
+            String dropAddress
     ) {}
 
     private Owner getOwner(Principal principal) {
@@ -155,6 +168,22 @@ public class AppointmentController {
             );
         }
 
+        boolean pickup = Boolean.TRUE.equals(input.pickupRequired());
+        boolean drop = Boolean.TRUE.equals(input.dropRequired());
+
+        if (pickup && (input.pickupAddress() == null || input.pickupAddress().isBlank())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Pickup address is required when pickup is selected"
+            );
+        }
+        if (drop && (input.dropAddress() == null || input.dropAddress().isBlank())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Drop address is required when drop is selected"
+            );
+        }
+
         Appointment appointment = new Appointment();
 
         appointment.setOwnerId(owner.getId());
@@ -164,6 +193,62 @@ public class AppointmentController {
         appointment.setServiceType(input.serviceType());
 
         Appointment saved = appointments.save(appointment);
+
+        if (pickup || drop) {
+            ServiceRequest sr = new ServiceRequest();
+            sr.setOwnerId(owner.getId());
+            sr.setVehicleId(vehicle.getId());
+            sr.setServiceType(input.serviceType());
+            sr.setDescription("Scheduled via Service Appointment #" + saved.getId()
+                    + " on " + input.appointmentDate() + " at " + input.appointmentTime());
+            sr.setPreferredDate(input.appointmentDate());
+            sr.setStatus("PENDING");
+            sr.setPickupRequired(pickup);
+            sr.setDropRequired(drop);
+            sr.setPickupAddress(pickup ? input.pickupAddress().trim() : null);
+            sr.setDropAddress(drop ? input.dropAddress().trim() : null);
+            sr.setPickupLat(pickup ? 13.0036 : null);
+            sr.setPickupLng(pickup ? 77.6226 : null);
+            sr.setDropLat(drop ? 13.0036 : null);
+            sr.setDropLng(drop ? 77.6226 : null);
+            sr.setCurrentLat(12.9716);
+            sr.setCurrentLng(77.5946);
+            sr.setTrackingStage("BOOKED");
+            ServiceRequest savedSr = serviceRequests.save(sr);
+
+            notifications.notifyWorkshopTeam(
+                    vehicle.getId(),
+                    "PICKUP",
+                    "New appointment with pickup/drop (#" + savedSr.getId() + ")",
+                    owner.getName() + " booked " + input.serviceType() + " on " + input.appointmentDate()
+                            + " with " + (pickup ? "Pickup (" + input.pickupAddress() + ")" : "")
+                            + (pickup && drop ? " & " : "")
+                            + (drop ? "Drop (" + input.dropAddress() + ")" : "")
+                            + ". Assign authorized person and issue passkeys."
+            );
+            notifications.notifyUser(
+                    owner.getId(),
+                    vehicle.getId(),
+                    "PICKUP",
+                    "Appointment & pickup/drop booked (#" + savedSr.getId() + ")",
+                    "Your service appointment and vehicle pickup/drop request are confirmed. Admin will assign your driver and issue your handover passkey shortly."
+            );
+        } else {
+            notifications.notifyWorkshopTeam(
+                    vehicle.getId(),
+                    "APPOINTMENT",
+                    "New service appointment (#" + saved.getId() + ")",
+                    owner.getName() + " scheduled " + input.serviceType() + " for "
+                            + input.appointmentDate() + " at " + input.appointmentTime() + "."
+            );
+            notifications.notifyUser(
+                    owner.getId(),
+                    vehicle.getId(),
+                    "APPOINTMENT",
+                    "Service appointment requested (#" + saved.getId() + ")",
+                    "Your " + input.serviceType() + " appointment for " + input.appointmentDate() + " at " + input.appointmentTime() + " is pending confirmation."
+            );
+        }
 
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
