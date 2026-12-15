@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180">
+  <rect width="240" height="180" rx="14" fill="#eef3f9"/>
+  <rect x="46" y="46" width="148" height="88" rx="8" fill="#dfe6ee" stroke="#9aa7b8" stroke-width="2"/>
+  <rect x="56" y="56" width="128" height="68" rx="4" fill="#5e6d7e"/>
+  <g stroke="#8595a6" stroke-width="2.5">
+    <line x1="56" y1="68" x2="184" y2="68"/><line x1="56" y1="80" x2="184" y2="80"/>
+    <line x1="56" y1="92" x2="184" y2="92"/><line x1="56" y1="104" x2="184" y2="104"/>
+    <line x1="56" y1="116" x2="184" y2="116"/>
+  </g>
+  <text x="120" y="96" fill="#fff" font-family="Arial,sans-serif" font-size="11" font-weight="800" text-anchor="middle">HEPA CABIN</text>
+</svg>

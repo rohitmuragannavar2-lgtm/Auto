@@ -168,10 +168,14 @@ public class SecurityConfig {
                             "/api/service-records/service"
                     ).hasRole("SERVICE")
 
-                    // Owner-only billing and notification APIs
+                    // Notifications accessible by Owner, Admin, and Service Staff
+                    .requestMatchers("/api/notifications/**")
+                    .hasAnyRole("OWNER", "ADMIN", "SERVICE")
+
+                    // Owner-only billing and Razorpay payment APIs
                     .requestMatchers(
-                            "/api/notifications/**",
-                            "/api/invoices/**"
+                            "/api/invoices/**",
+                            "/api/payments/**"
                     ).hasRole("OWNER")
 
                     // Remaining authenticated APIs

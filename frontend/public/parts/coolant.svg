@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180">
+  <rect width="240" height="180" rx="14" fill="#eef3f9"/>
+  <rect x="108" y="26" width="24" height="14" rx="3" fill="#0f766e"/>
+  <path d="M96 40 H144 L162 62 V142 C162 146 158 150 154 150 H86 C82 150 78 146 78 142 V62 Z" fill="#10b981"/>
+  <rect x="90" y="76" width="60" height="48" rx="6" fill="#ffffff"/>
+  <text x="120" y="98" fill="#065f46" font-family="Arial,sans-serif" font-size="11" font-weight="800" text-anchor="middle">COOLANT</text>
+  <text x="120" y="114" fill="#047857" font-family="Arial,sans-serif" font-size="9" font-weight="700" text-anchor="middle">4L PRO</text>
+</svg>

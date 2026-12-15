@@ -3,6 +3,7 @@ package com.autosphere.controller;
 
 import com.autosphere.model.*;
 import com.autosphere.repository.*;
+import com.autosphere.service.NotificationHelper;
 
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.*;
@@ -21,6 +22,7 @@ public class AdminController {
     private final ServiceRecordRepository records;
     private final VehicleDocumentRepository documents;
     private final TestDriveRepository testDrives;
+    private final NotificationHelper notifications;
 
     public AdminController(
             OwnerRepository owners,
@@ -29,7 +31,8 @@ public class AdminController {
             AppointmentRepository appointments,
             ServiceRecordRepository records,
             VehicleDocumentRepository documents,
-            TestDriveRepository testDrives) {
+            TestDriveRepository testDrives,
+            NotificationHelper notifications) {
 
         this.owners = owners;
         this.vehicles = vehicles;
@@ -38,6 +41,7 @@ public class AdminController {
         this.records = records;
         this.documents = documents;
         this.testDrives = testDrives;
+        this.notifications = notifications;
     }
 
     // ADMIN DASHBOARD STATISTICS
@@ -124,11 +128,28 @@ public class AdminController {
 
         request.setStatus(status);
 
+        if ("IN_SERVICE".equals(status)) {
+            request.setTrackingStage("IN_SERVICE");
+        } else if ("COMPLETED".equals(status) && !Boolean.TRUE.equals(request.getDropRequired())) {
+            request.setTrackingStage("DELIVERED");
+        }
+
         if (body.containsKey("adminNote")) {
             request.setAdminNote(body.get("adminNote"));
         }
 
-        return requests.save(request);
+        ServiceRequest saved = requests.save(request);
+
+        notifications.notifyUser(
+                saved.getOwnerId(),
+                saved.getVehicleId(),
+                "SERVICE_STATUS",
+                "Service request #" + saved.getId() + " " + status.replace('_', ' '),
+                "Admin updated your service request #" + saved.getId() + " status to " + status.replace('_', ' ')
+                        + (saved.getAdminNote() != null && !saved.getAdminNote().isBlank() ? ". Note: " + saved.getAdminNote() : ".")
+        );
+
+        return saved;
     }
 
     // UPDATE APPOINTMENT

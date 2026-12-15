@@ -1,85 +1,48 @@
-import { jsPDF } from 'jspdf';
 import { useEffect, useState } from 'react';
 import {
   Bell,
   CheckCircle2,
+  CreditCard,
+  Download,
+  Eye,
   FileText,
+  Plus,
   Receipt,
-  Send
+  Send,
+  Trash2
 } from 'lucide-react';
 
 import api from '../services/api';
+import { downloadInvoicePdf } from '../utils/invoicePdf';
+import InvoiceDocumentModal from './InvoiceDocumentModal';
+import RazorpayCheckoutModal from './RazorpayCheckoutModal';
 
-function downloadInvoicePdf(invoice) {
-  const doc = new jsPDF();
-  const invoiceNumber = invoice.invoice_number || invoice.invoiceNumber || `INV-${invoice.id}`;
-  const ownerName = invoice.ownerName || invoice.owner_name || invoice.customerName || 'AutoSphere Customer';
-  const dateValue = invoice.created_at || invoice.createdAt || invoice.invoiceDate || new Date().toISOString();
-  const date = new Date(dateValue).toLocaleDateString('en-IN');
-  const total = Number(invoice.total_amount ?? invoice.totalAmount ?? 0);
-  const paid = Number(invoice.amount_paid ?? invoice.amountPaid ?? 0);
-  const status = invoice.payment_status || invoice.paymentStatus || 'PENDING';
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(22);
-  doc.text('AutoSphere', 18, 22);
-  doc.setFontSize(12);
-  doc.setFont('helvetica', 'normal');
-  doc.text('SERVICE INVOICE', 18, 31);
-  doc.line(18, 36, 192, 36);
-  doc.setFont('helvetica', 'bold');
-  doc.text('Invoice:', 18, 48);
-  doc.text('Bill To:', 18, 58);
-  doc.text('Date:', 18, 68);
-  doc.setFont('helvetica', 'normal');
-  doc.text(String(invoiceNumber), 52, 48);
-  doc.text(String(ownerName), 52, 58);
-  doc.text(String(date), 52, 68);
-  doc.line(18, 78, 192, 78);
-  doc.setFont('helvetica', 'bold');
-  doc.text('Description', 18, 90);
-  doc.text('Amount', 192, 90, { align: 'right' });
-  doc.line(18, 94, 192, 94);
-  doc.setFont('helvetica', 'normal');
-  const description = invoice.description || invoice.serviceDescription || 'Automotive service';
-  doc.text(String(description).slice(0, 80), 18, 105);
-  doc.text(`Rs. ${total.toFixed(2)}`, 192, 105, { align: 'right' });
-  doc.line(18, 112, 192, 112);
-  doc.setFont('helvetica', 'bold');
-  doc.text('Total:', 140, 124);
-  doc.text(`Rs. ${total.toFixed(2)}`, 192, 124, { align: 'right' });
-  doc.setFont('helvetica', 'normal');
-  doc.text(`Amount paid: Rs. ${paid.toFixed(2)}`, 18, 137);
-  doc.text(`Payment status: ${String(status)}`, 18, 147);
-  doc.line(18, 158, 192, 158);
-  doc.setFontSize(10);
-  doc.text('Thank you for choosing AutoSphere.', 18, 170);
-  doc.text('This is a computer-generated invoice.', 18, 177);
-  doc.save(`${String(invoiceNumber).replace(/[^a-z0-9-_]/gi, '_')}.pdf`);
-}
+const emptyLineItem = {
+  description: 'Periodic service',
+  category: 'LABOUR',
+  quantity: 1,
+  unitPrice: ''
+};
 
 const initialInvoiceForm = {
   ownerId: '',
   serviceRequestId: '',
-  description: 'Periodic service',
-  category: 'LABOUR',
-  quantity: 1,
-  unitPrice: '',
   cgstAmount: 0,
   sgstAmount: 0,
   igstAmount: 0,
   discountAmount: 0
 };
 
-export default function BillingCenter({ admin = false }) {
+export default function BillingCenter({ admin = false, service = false, prefillBilling = null, onNotify }) {
+  const isAdmin = admin;
+  const isService = service && !admin;
+
   const [invoices, setInvoices] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [owners, setOwners] = useState([]);
+  const [serviceRequests, setServiceRequests] = useState([]);
   const [form, setForm] = useState(initialInvoiceForm);
-  const [payment, setPayment] = useState({
-    paymentMethod: 'UPI',
-    paymentReference: ''
-  });
+  const [items, setItems] = useState([{ ...emptyLineItem }]);
   const [notice, setNotice] = useState({
     ownerId: 'ALL',
     title: 'Service update',
@@ -87,24 +50,34 @@ export default function BillingCenter({ admin = false }) {
   });
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [viewInvoice, setViewInvoice] = useState(null);
+  const [payInvoice, setPayInvoice] = useState(null);
 
   async function load() {
     try {
-      const notificationEndpoint = admin
-        ? '/admin/notifications'
-        : '/notifications';
+      const notificationEndpoint = isAdmin ? '/admin/notifications' : '/notifications';
+      const requestsToLoad = [api.get(notificationEndpoint)];
 
-      const [invoiceResponse, notificationResponse] = await Promise.all([
-        api.get(admin ? '/admin/billing/invoices' : '/invoices'),
-        api.get(notificationEndpoint)
-      ]);
+      if (!isService) {
+        requestsToLoad.unshift(api.get(isAdmin ? '/admin/billing/invoices' : '/invoices'));
+      }
 
-      setInvoices(invoiceResponse.data || []);
-      setNotifications(notificationResponse.data || []);
+      const responses = await Promise.all(requestsToLoad);
 
-      if (admin) {
-        const ownerResponse = await api.get('/admin/owners');
+      if (isService) {
+        setNotifications(responses[0].data || []);
+      } else {
+        setInvoices(responses[0].data || []);
+        setNotifications(responses[1].data || []);
+      }
+
+      if (isAdmin) {
+        const [ownerResponse, srResponse] = await Promise.all([
+          api.get('/admin/owners'),
+          api.get('/admin/service-requests')
+        ]);
         setOwners(ownerResponse.data || []);
+        setServiceRequests(srResponse.data || []);
       }
 
       setError('');
@@ -118,7 +91,44 @@ export default function BillingCenter({ admin = false }) {
 
   useEffect(() => {
     load();
-  }, [admin]);
+  }, [admin, service]);
+
+  useEffect(() => {
+    if (admin && prefillBilling?.ownerId && prefillBilling?.serviceRequestId) {
+      setForm((current) => ({
+        ...current,
+        ownerId: String(prefillBilling.ownerId),
+        serviceRequestId: String(prefillBilling.serviceRequestId)
+      }));
+      loadItemsFromRequest(prefillBilling.serviceRequestId);
+    }
+  }, [admin, prefillBilling]);
+
+  async function loadItemsFromRequest(requestId) {
+    if (!requestId) return;
+    setError('');
+    try {
+      const res = await api.get(`/service-requests/${requestId}/items`);
+      const jobItems = res.data || [];
+      if (jobItems.length === 0) {
+        setMessage(`No catalog parts attached to Request #${requestId} yet. Add line items manually.`);
+        return;
+      }
+      setItems(
+        jobItems.map((it) => ({
+          description: it.isFreeReplacement
+            ? `${it.itemName} (Warranty Free Replacement)`
+            : it.itemName,
+          category: it.category || 'PART',
+          quantity: Number(it.quantity || 1),
+          unitPrice: it.isFreeReplacement ? 0 : Number(it.unitPriceAtTime || 0)
+        }))
+      );
+      setMessage(`Loaded ${jobItems.length} item(s) from Service Request #${requestId}.`);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not load parts from request.');
+    }
+  }
 
   async function createInvoice(event) {
     event.preventDefault();
@@ -129,49 +139,29 @@ export default function BillingCenter({ admin = false }) {
       const response = await api.post('/admin/billing/invoices', {
         ownerId: Number(form.ownerId),
         serviceRequestId: Number(form.serviceRequestId),
-        items: [
-          {
-            description: form.description,
-            category: form.category,
-            quantity: Number(form.quantity),
-            unitPrice: Number(form.unitPrice)
-          }
-        ],
-        cgstAmount: Number(form.cgstAmount),
-        sgstAmount: Number(form.sgstAmount),
-        igstAmount: Number(form.igstAmount),
-        discountAmount: Number(form.discountAmount)
+        items: items.map((it) => ({
+          description: it.description,
+          category: it.category,
+          quantity: Number(it.quantity),
+          unitPrice: Number(it.unitPrice || 0)
+        })),
+        cgstAmount: Number(form.cgstAmount || 0),
+        sgstAmount: Number(form.sgstAmount || 0),
+        igstAmount: Number(form.igstAmount || 0),
+        discountAmount: Number(form.discountAmount || 0)
       });
 
       setMessage(
-        `Invoice ${response.data.invoiceNumber} generated. Payment is pending.`
+        `Invoice ${response.data.invoiceNumber} generated and sent to owner.`
       );
       setForm(initialInvoiceForm);
+      setItems([{ ...emptyLineItem }]);
+      onNotify?.();
       await load();
     } catch (requestError) {
       setError(
         requestError.response?.data?.message ||
           'Invoice could not be generated.'
-      );
-    }
-  }
-
-  async function recordPayment(invoiceId, total) {
-    setError('');
-
-    try {
-      await api.put(`/admin/billing/invoices/${invoiceId}/payment`, {
-        amountPaid: total,
-        paymentMethod: payment.paymentMethod,
-        paymentReference: payment.paymentReference
-      });
-
-      setMessage('Payment recorded. The owner has been notified.');
-      await load();
-    } catch (requestError) {
-      setError(
-        requestError.response?.data?.message ||
-          'Payment could not be recorded.'
       );
     }
   }
@@ -186,6 +176,7 @@ export default function BillingCenter({ admin = false }) {
         `Notification saved for ${response.data.recipients} owner(s).`
       );
       setNotice((current) => ({ ...current, message: '' }));
+      onNotify?.();
       await load();
     } catch (requestError) {
       setError(
@@ -198,6 +189,7 @@ export default function BillingCenter({ admin = false }) {
   async function markRead(notificationId) {
     try {
       await api.put(`/notifications/${notificationId}/read`);
+      onNotify?.();
       await load();
     } catch (requestError) {
       setError(
@@ -209,28 +201,46 @@ export default function BillingCenter({ admin = false }) {
 
   const updateInvoiceForm = (event) => {
     const { name, value } = event.target;
-    setForm((current) => ({ ...current, [name]: value }));
+    setForm((current) => {
+      const next = { ...current, [name]: value };
+      if (name === 'ownerId') {
+        next.serviceRequestId = '';
+      }
+      return next;
+    });
   };
 
-  const updateNotice = (event) => {
-    const { name, value } = event.target;
-    setNotice((current) => ({ ...current, [name]: value }));
-  };
+  const ownerRequests = form.ownerId
+    ? serviceRequests.filter((sr) => String(sr.ownerId) === String(form.ownerId))
+    : serviceRequests;
+
+  const subtotalPreview = items.reduce(
+    (sum, it) => sum + Number(it.quantity || 1) * Number(it.unitPrice || 0),
+    0
+  );
+  const grandTotalPreview =
+    subtotalPreview +
+    Number(form.cgstAmount || 0) +
+    Number(form.sgstAmount || 0) +
+    Number(form.igstAmount || 0) -
+    Number(form.discountAmount || 0);
 
   return (
     <div className="billing-center">
       <div className="panel-heading">
         <h2>
-          {admin
+          {isAdmin
             ? 'Billing & owner communications'
-            : 'My bills & notifications'}
+            : isService
+              ? 'Workshop notifications'
+              : 'My bills & notifications'}
         </h2>
       </div>
 
       {message && <p className="success-msg">{message}</p>}
       {error && <p className="error-msg">{String(error)}</p>}
 
-      {admin && (
+      {isAdmin && (
         <section className="form-panel" style={{ marginBottom: 24 }}>
           <h3>
             <Receipt size={18} /> Generate service invoice
@@ -256,64 +266,100 @@ export default function BillingCenter({ admin = false }) {
               </label>
 
               <label>
-                Service request ID
-                <input
-                  required
-                  min="1"
-                  type="number"
-                  name="serviceRequestId"
-                  value={form.serviceRequestId}
-                  onChange={updateInvoiceForm}
-                />
+                Service request
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <select
+                    required
+                    name="serviceRequestId"
+                    value={form.serviceRequestId}
+                    onChange={updateInvoiceForm}
+                  >
+                    <option value="">Select request</option>
+                    {ownerRequests.map((sr) => (
+                      <option key={sr.id} value={sr.id}>
+                        #{sr.id} · {sr.serviceType} ({sr.status})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="outline-btn"
+                    disabled={!form.serviceRequestId}
+                    onClick={() => loadItemsFromRequest(form.serviceRequestId)}
+                  >
+                    Load parts
+                  </button>
+                </div>
               </label>
+            </div>
 
-              <label>
-                Item / labour description
-                <input
-                  required
-                  name="description"
-                  value={form.description}
-                  onChange={updateInvoiceForm}
-                />
-              </label>
-
-              <label>
-                Category
-                <select
-                  name="category"
-                  value={form.category}
-                  onChange={updateInvoiceForm}
+            <div className="invoice-items-builder">
+              <div className="builder-head">
+                <b>Billable parts & labour items</b>
+                <button
+                  type="button"
+                  className="outline-btn"
+                  onClick={() => setItems([...items, { ...emptyLineItem, description: '' }])}
                 >
-                  <option>PART</option>
-                  <option>LABOUR</option>
-                  <option>CONSUMABLE</option>
-                </select>
-              </label>
+                  <Plus size={14} /> Add item row
+                </button>
+              </div>
 
-              <label>
-                Quantity
-                <input
-                  min="1"
-                  type="number"
-                  name="quantity"
-                  value={form.quantity}
-                  onChange={updateInvoiceForm}
-                />
-              </label>
+              {items.map((item, idx) => (
+                <div key={idx} className="builder-row">
+                  <input
+                    required
+                    placeholder="Part / service description"
+                    value={item.description}
+                    onChange={(e) =>
+                      setItems(items.map((x, i) => (i === idx ? { ...x, description: e.target.value } : x)))
+                    }
+                  />
+                  <select
+                    value={item.category}
+                    onChange={(e) =>
+                      setItems(items.map((x, i) => (i === idx ? { ...x, category: e.target.value } : x)))
+                    }
+                  >
+                    <option>PART</option>
+                    <option>LABOUR</option>
+                    <option>CONSUMABLE</option>
+                  </select>
+                  <input
+                    required
+                    min="1"
+                    type="number"
+                    placeholder="Qty"
+                    value={item.quantity}
+                    onChange={(e) =>
+                      setItems(items.map((x, i) => (i === idx ? { ...x, quantity: e.target.value } : x)))
+                    }
+                  />
+                  <input
+                    required
+                    min="0"
+                    step="0.01"
+                    type="number"
+                    placeholder="Unit ₹"
+                    value={item.unitPrice}
+                    onChange={(e) =>
+                      setItems(items.map((x, i) => (i === idx ? { ...x, unitPrice: e.target.value } : x)))
+                    }
+                  />
+                  {items.length > 1 && (
+                    <button
+                      type="button"
+                      className="icon-btn danger"
+                      onClick={() => setItems(items.filter((_, i) => i !== idx))}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
 
-              <label>
-                Unit price (₹)
-                <input
-                  required
-                  min="0"
-                  step="0.01"
-                  type="number"
-                  name="unitPrice"
-                  value={form.unitPrice}
-                  onChange={updateInvoiceForm}
-                />
-              </label>
-
+            <div className="form-grid" style={{ marginTop: 14 }}>
               {[
                 ['cgstAmount', 'CGST (₹)'],
                 ['sgstAmount', 'SGST (₹)'],
@@ -334,12 +380,17 @@ export default function BillingCenter({ admin = false }) {
               ))}
             </div>
 
-            <button className="btn-primary">Generate invoice</button>
+            <div className="invoice-preview-strip">
+              <span>Subtotal: <b>₹{subtotalPreview.toFixed(2)}</b></span>
+              <span>Grand Total: <strong>₹{Math.max(0, grandTotalPreview).toFixed(2)}</strong></span>
+            </div>
+
+            <button className="btn-primary">Generate & send invoice</button>
           </form>
         </section>
       )}
 
-      {admin && (
+      {isAdmin && (
         <section className="form-panel" style={{ marginBottom: 24 }}>
           <h3>
             <Send size={18} /> Send in-app notification
@@ -352,7 +403,7 @@ export default function BillingCenter({ admin = false }) {
                 <select
                   name="ownerId"
                   value={notice.ownerId}
-                  onChange={updateNotice}
+                  onChange={(e) => setNotice((c) => ({ ...c, ownerId: e.target.value }))}
                 >
                   <option value="ALL">All owners</option>
                   {owners.map((owner) => (
@@ -369,7 +420,7 @@ export default function BillingCenter({ admin = false }) {
                   required
                   name="title"
                   value={notice.title}
-                  onChange={updateNotice}
+                  onChange={(e) => setNotice((c) => ({ ...c, title: e.target.value }))}
                 />
               </label>
 
@@ -380,120 +431,111 @@ export default function BillingCenter({ admin = false }) {
                   rows="3"
                   name="message"
                   value={notice.message}
-                  onChange={updateNotice}
+                  onChange={(e) => setNotice((c) => ({ ...c, message: e.target.value }))}
                 />
               </label>
             </div>
 
             <button className="btn-primary">
-              <Send size={16} /> Save notification for owner
+              <Send size={16} /> Send in-app notification
             </button>
           </form>
         </section>
       )}
 
-      <section className="form-panel" style={{ marginBottom: 24 }}>
-        <h3>
-          <FileText size={18} /> {admin ? 'All invoices' : 'My invoices'}
-        </h3>
+      {!isService && (
+        <section className="form-panel" style={{ marginBottom: 24 }}>
+          <h3>
+            <FileText size={18} /> {isAdmin ? 'All invoices' : 'My invoices'}
+          </h3>
 
-        {invoices.length === 0 ? (
-          <p>No invoices yet.</p>
-        ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Invoice</th>
-                  {admin && <th>Owner</th>}
-                  <th>Total</th>
-                  <th>Paid</th>
-                  <th>Status</th>
-                  <th>PDF</th>
-                  {admin && <th>Action</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {invoices.map((invoice) => {
-                  const status =
-                    invoice.payment_status || invoice.paymentStatus;
-                  const total = Number(
-                    invoice.total_amount ?? invoice.totalAmount
-                  );
-                  const paid = Number(
-                    invoice.amount_paid ?? invoice.amountPaid
-                  );
+          {invoices.length === 0 ? (
+            <p>No invoices yet.</p>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Invoice</th>
+                    {isAdmin && <th>Owner</th>}
+                    <th>Vehicle</th>
+                    <th>Total</th>
+                    <th>Paid</th>
+                    <th>Status</th>
+                    <th>Document</th>
+                    {!isAdmin && <th>Pay</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {invoices.map((invoice) => {
+                    const status = invoice.paymentStatus || invoice.payment_status;
+                    const total = Number(invoice.totalAmount ?? invoice.total_amount ?? 0);
+                    const paid = Number(invoice.amountPaid ?? invoice.amount_paid ?? 0);
 
-                  return (
-                    <tr key={invoice.id}>
-                      <td>
-                        {invoice.invoice_number || invoice.invoiceNumber}
-                      </td>
-                      {admin && <td>{invoice.ownerName}</td>}
-                      <td>₹{total.toFixed(2)}</td>
-                      <td>₹{paid.toFixed(2)}</td>
-                      <td>{status}</td>
-                      <td><button className="text-btn" onClick={() => downloadInvoicePdf(invoice)}>Download PDF</button></td>
-                      {admin && (
+                    return (
+                      <tr key={invoice.id}>
                         <td>
-                          {status !== 'PAID' && (
-                            <button
-                              className="text-btn"
-                              onClick={() => recordPayment(invoice.id, total)}
-                            >
-                              Mark paid
-                            </button>
-                          )}
+                          <b>{invoice.invoiceNumber || invoice.invoice_number}</b>
+                          <small>{invoice.razorpayPaymentId || ''}</small>
                         </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {admin && (
-          <div className="form-grid" style={{ marginTop: 12 }}>
-            <label>
-              Payment method
-              <select
-                value={payment.paymentMethod}
-                onChange={(event) =>
-                  setPayment((current) => ({
-                    ...current,
-                    paymentMethod: event.target.value
-                  }))
-                }
-              >
-                <option>UPI</option>
-                <option>CASH</option>
-                <option>CARD</option>
-                <option>BANK_TRANSFER</option>
-              </select>
-            </label>
-
-            <label>
-              Reference (optional)
-              <input
-                value={payment.paymentReference}
-                onChange={(event) =>
-                  setPayment((current) => ({
-                    ...current,
-                    paymentReference: event.target.value
-                  }))
-                }
-              />
-            </label>
-          </div>
-        )}
-      </section>
+                        {isAdmin && <td>{invoice.ownerName}</td>}
+                        <td>{invoice.vehicleLabel || `Request #${invoice.serviceRequestId}`}</td>
+                        <td>₹{total.toFixed(2)}</td>
+                        <td>₹{paid.toFixed(2)}</td>
+                        <td>
+                          <span className={`status ${String(status).toLowerCase()}`}>
+                            {status}
+                          </span>
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            <button
+                              type="button"
+                              className="text-btn"
+                              onClick={() => setViewInvoice(invoice)}
+                            >
+                              <Eye size={13} /> View
+                            </button>
+                            <button
+                              type="button"
+                              className="text-btn"
+                              onClick={() => downloadInvoicePdf(invoice)}
+                            >
+                              <Download size={13} /> PDF
+                            </button>
+                          </div>
+                        </td>
+                        {!isAdmin && (
+                          <td>
+                            {status !== 'PAID' ? (
+                              <button
+                                type="button"
+                                className="btn-primary rzp-inline-btn"
+                                onClick={() => setPayInvoice(invoice)}
+                              >
+                                <CreditCard size={14} /> Pay with Razorpay
+                              </button>
+                            ) : (
+                              <span className="verify-ok">
+                                <CheckCircle2 size={14} /> Paid
+                              </span>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
       <section className="form-panel">
         <h3>
           <Bell size={18} />
-          {admin ? 'Recent owner notifications' : 'Notification centre'}
+          {isAdmin ? 'Recent in-app notifications' : 'Notification centre'}
         </h3>
 
         {notifications.length === 0 ? (
@@ -512,14 +554,18 @@ export default function BillingCenter({ admin = false }) {
               }}
             >
               <div>
-                <b>{notification.title}</b>
-                {admin && <p>{notification.ownerName}</p>}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span className="pill-info">{notification.type || 'ALERT'}</span>
+                  <b>{notification.title}</b>
+                </div>
+                {isAdmin && <p>{notification.ownerName} ({notification.recipientRole})</p>}
                 <p>{notification.message}</p>
                 <small>{notification.createdAt || ''}</small>
               </div>
 
-              {!admin && !notification.readAt && (
+              {!isAdmin && !notification.readAt && (
                 <button
+                  type="button"
                   className="text-btn"
                   onClick={() => markRead(notification.id)}
                 >
@@ -527,11 +573,19 @@ export default function BillingCenter({ admin = false }) {
                 </button>
               )}
 
-              {notification.readAt && <CheckCircle2 size={16} />}
+              {notification.readAt && <CheckCircle2 size={16} color="#10b981" />}
             </div>
           ))
         )}
       </section>
+
+      {viewInvoice && (
+        <InvoiceDocumentModal invoice={viewInvoice} onClose={() => setViewInvoice(null)} />
+      )}
+
+      {payInvoice && (
+        <RazorpayCheckoutModal invoice={payInvoice} onClose={() => setPayInvoice(null)} />
+      )}
     </div>
   );
 }

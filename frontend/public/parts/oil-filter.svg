@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180">
+  <rect width="240" height="180" rx="14" fill="#eef3f9"/>
+  <ellipse cx="120" cy="152" rx="42" ry="8" fill="#0d1b2a" opacity="0.14"/>
+  <ellipse cx="120" cy="46" rx="38" ry="11" fill="#3a4a5c"/>
+  <rect x="82" y="46" width="76" height="92" rx="6" fill="#176bd2"/>
+  <ellipse cx="120" cy="138" rx="38" ry="11" fill="#0f4e9e"/>
+  <ellipse cx="120" cy="46" rx="28" ry="7" fill="#1b2634"/>
+  <circle cx="120" cy="46" r="5" fill="#9fb6cc"/>
+  <rect x="90" y="76" width="60" height="32" rx="4" fill="#fff"/>
+  <text x="120" y="96" fill="#0f1c2b" font-family="Arial,sans-serif" font-size="10" font-weight="800" text-anchor="middle">OIL FILTER</text>
+</svg>

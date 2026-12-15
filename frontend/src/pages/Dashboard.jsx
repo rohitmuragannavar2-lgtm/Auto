@@ -1,15 +1,18 @@
-
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  CarFront, Wrench, CalendarDays, Users, Plus, RefreshCw,
+  Bell, CarFront, Wrench, CalendarDays, Users, Plus, RefreshCw,
   Clock3, FileText, ClipboardList, UserRound, Trash2, Edit3,
   CheckCircle2, Upload, Download, TestTube2, LayoutDashboard,
-  LogOut
+  LogOut, Navigation, ShieldCheck, PackageCheck
 } from 'lucide-react';
 
 import api from '../services/api';
 import BillingCenter from '../components/BillingCenter';
+import ServiceCharts from '../components/ServiceCharts';
+import PartsCatalogSelector from '../components/PartsCatalogSelector';
+import PickupNavigationTracker from '../components/PickupNavigationTracker';
+import WarrantyCenter from '../components/WarrantyCenter';
 import { useAuth } from '../context/AuthContext';
 
 const emptyVehicle = {
@@ -36,7 +39,9 @@ const services = [
 const tabsOwner = [
   ['overview', 'Overview', LayoutDashboard],
   ['vehicles', 'My vehicles', CarFront],
-  ['requests', 'Service requests', Wrench],
+  ['requests', 'Service & parts', Wrench],
+  ['tracking', 'Pickup & tracking', Navigation],
+  ['warranty', 'Warranty & claims', ShieldCheck],
   ['appointments', 'Appointments', CalendarDays],
   ['history', 'Service history', ClipboardList],
   ['documents', 'Documents', FileText],
@@ -50,6 +55,8 @@ const tabsAdmin = [
   ['owners', 'Owners', Users],
   ['vehicles', 'Vehicles', CarFront],
   ['requests', 'Service requests', Wrench],
+  ['tracking', 'Pickup dispatch', Navigation],
+  ['warranty', 'Warranty claims', ShieldCheck],
   ['appointments', 'Appointments', CalendarDays],
   ['history', 'Service records', ClipboardList],
   ['documents', 'Documents', FileText],
@@ -61,7 +68,10 @@ const tabsService = [
   ['overview', 'Overview', LayoutDashboard],
   ['vehicles', 'All vehicles', CarFront],
   ['requests', 'Service requests', Wrench],
-  ['history', 'Service records', ClipboardList]
+  ['tracking', 'Pickup & tracking', Navigation],
+  ['warranty', 'Part warranties', ShieldCheck],
+  ['history', 'Service records', ClipboardList],
+  ['notifications', 'Notifications', Bell]
 ];
 
 export default function Dashboard({
@@ -88,6 +98,16 @@ export default function Dashboard({
   const [documents, setDocuments] = useState([]);
   const [testDrives, setTestDrives] = useState([]);
   const [stats, setStats] = useState({});
+  const [analytics, setAnalytics] = useState(null);
+  const [catalog, setCatalog] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [showBellMenu, setShowBellMenu] = useState(false);
+
+  const [selectedRequest, setSelectedRequest] = useState(null);
+  const [requestItems, setRequestItems] = useState([]);
+  const [loadingItems, setLoadingItems] = useState(false);
+  const [staffSelectedParts, setStaffSelectedParts] = useState([]);
+  const [prefillBilling, setPrefillBilling] = useState(null);
 
   const [showVehicle, setShowVehicle] = useState(false);
   const [editVehicle, setEditVehicle] = useState(null);
@@ -97,8 +117,13 @@ export default function Dashboard({
     vehicleId: '',
     serviceType: services[0],
     description: '',
-    preferredDate: ''
+    preferredDate: '',
+    pickupRequired: false,
+    dropRequired: false,
+    pickupAddress: '',
+    dropAddress: ''
   });
+  const [selectedParts, setSelectedParts] = useState([]);
 
   const [aform, setAform] = useState({
     vehicleId: '',
@@ -135,6 +160,15 @@ export default function Dashboard({
       ? tabsService
       : tabsOwner;
 
+  async function loadNotifications() {
+    try {
+      const res = await api.get('/notifications');
+      setNotifications(res.data || []);
+    } catch {
+      // ignore background notification error
+    }
+  }
+
   async function load() {
     setLoading(true);
     setError('');
@@ -146,7 +180,13 @@ export default function Dashboard({
       ]);
 
       setVehicles(v.data || []);
-      setRequests(r.data || []);
+      const reqList = r.data || [];
+      setRequests(reqList);
+
+      if (selectedRequest) {
+        const refreshed = reqList.find((x) => x.id === selectedRequest.id);
+        if (refreshed) setSelectedRequest(refreshed);
+      }
 
       if (isAdmin || isOwner) {
         const a = await api.get(
@@ -170,32 +210,16 @@ export default function Dashboard({
           ? api.get('/admin/dashboard')
           : isOwner
             ? api.get('/owners/me')
-            : Promise.resolve({ data: null })
+            : Promise.resolve({ data: null }),
+        api.get('/analytics/charts'),
+        api.get('/catalog'),
+        api.get('/notifications')
       ]);
 
-      setOwners(
-        extras[0].status === 'fulfilled'
-          ? extras[0].value.data || []
-          : []
-      );
-
-      setRecords(
-        extras[1].status === 'fulfilled'
-          ? extras[1].value.data || []
-          : []
-      );
-
-      setDocuments(
-        extras[2].status === 'fulfilled'
-          ? extras[2].value.data || []
-          : []
-      );
-
-      setTestDrives(
-        extras[3].status === 'fulfilled'
-          ? extras[3].value.data || []
-          : []
-      );
+      setOwners(extras[0].status === 'fulfilled' ? extras[0].value.data || [] : []);
+      setRecords(extras[1].status === 'fulfilled' ? extras[1].value.data || [] : []);
+      setDocuments(extras[2].status === 'fulfilled' ? extras[2].value.data || [] : []);
+      setTestDrives(extras[3].status === 'fulfilled' ? extras[3].value.data || [] : []);
 
       if (extras[4].status === 'fulfilled' && extras[4].value.data) {
         if (isAdmin) {
@@ -207,6 +231,10 @@ export default function Dashboard({
           });
         }
       }
+
+      if (extras[5].status === 'fulfilled') setAnalytics(extras[5].value.data);
+      if (extras[6].status === 'fulfilled') setCatalog(extras[6].value.data || []);
+      if (extras[7].status === 'fulfilled') setNotifications(extras[7].value.data || []);
     } catch (e) {
       setError(
         e.response?.data?.message ||
@@ -220,6 +248,74 @@ export default function Dashboard({
   useEffect(() => {
     load();
   }, [admin, service, user?.role]);
+
+  async function openRequestDetail(req) {
+    setSelectedRequest(req);
+    setStaffSelectedParts([]);
+    setLoadingItems(true);
+    try {
+      const res = await api.get(`/service-requests/${req.id}/items`);
+      setRequestItems(res.data || []);
+    } catch {
+      setRequestItems([]);
+    } finally {
+      setLoadingItems(false);
+    }
+  }
+
+  async function addPartsToExistingRequest(requestId) {
+    if (!staffSelectedParts.length) return;
+    setError('');
+    try {
+      await api.post(`/service-requests/${requestId}/items`, {
+        items: staffSelectedParts.map((p) => ({
+          catalogItemId: p.catalogItemId,
+          quantity: p.quantity
+        }))
+      });
+      setMsg('Selected parts added with prices included automatically.');
+      setStaffSelectedParts([]);
+      await openRequestDetail(selectedRequest);
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not add parts to request.');
+    }
+  }
+
+  async function sendToAdminForBilling(requestId, markCompleted = true) {
+    setError('');
+    try {
+      const res = await api.post(`/service-requests/${requestId}/submit-to-admin`, {
+        markCompleted
+      });
+      setMsg(res.data?.message || 'Parts and service data sent to Admin.');
+      await openRequestDetail(selectedRequest);
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not submit data to Admin.');
+    }
+  }
+
+  async function attachPart(requestId, itemId) {
+    setError('');
+    try {
+      const res = await api.put(`/service-requests/${requestId}/items/${itemId}/attach`);
+      setMsg(res.data?.message || 'Part installed and warranty activated.');
+      await openRequestDetail(selectedRequest);
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not install part.');
+    }
+  }
+
+  async function markNotificationRead(id) {
+    try {
+      await api.put(`/notifications/${id}/read`);
+      await loadNotifications();
+    } catch {
+      // ignore
+    }
+  }
 
   async function act(fn, success) {
     setError('');
@@ -278,6 +374,39 @@ export default function Dashboard({
         : api.post('/vehicles', vform),
       editVehicle ? 'Vehicle updated.' : 'Vehicle added.'
     );
+  }
+
+  async function submitServiceRequest(e) {
+    e.preventDefault();
+    const payload = {
+      vehicleId: Number(rform.vehicleId),
+      serviceType: rform.serviceType,
+      description: rform.description,
+      preferredDate: rform.preferredDate || null,
+      pickupRequired: rform.pickupRequired,
+      dropRequired: rform.dropRequired,
+      pickupAddress: rform.pickupRequired ? rform.pickupAddress : null,
+      dropAddress: rform.dropRequired ? (rform.dropAddress || rform.pickupAddress) : null,
+      selectedItems: selectedParts.map((p) => ({
+        catalogItemId: p.catalogItemId,
+        quantity: p.quantity
+      }))
+    };
+
+    await act(async () => {
+      await api.post('/service-requests', payload);
+      setRform({
+        vehicleId: '',
+        serviceType: services[0],
+        description: '',
+        preferredDate: '',
+        pickupRequired: false,
+        dropRequired: false,
+        pickupAddress: '',
+        dropAddress: ''
+      });
+      setSelectedParts([]);
+    }, 'Service request submitted with selected parts and tracking.');
   }
 
   async function uploadDocument(e) {
@@ -362,6 +491,9 @@ export default function Dashboard({
     });
   }
 
+  const unreadCount = notifications.filter((n) => !n.readAt).length;
+  const pickupRequests = requests.filter((r) => r.pickupRequired || r.dropRequired);
+
   return (
     <main className="workspace">
       <aside className="side-nav">
@@ -426,16 +558,67 @@ export default function Dashboard({
 
             <p className="muted">
               {isAdmin
-                ? 'Manage customer, vehicle and workshop operations.'
+                ? 'Manage customers, pickup dispatch, parts warranties, and billing.'
                 : isService
-                  ? 'Manage workshop requests, vehicles and maintenance records.'
-                  : 'Your vehicle ownership, service and booking workspace.'}
+                  ? 'Manage workshop requests, part installations, and pickup tracking.'
+                  : 'Book services, track vehicle pickup/drop, manage warranties & invoices.'}
             </p>
           </div>
 
-          <button className="outline-btn" onClick={load}>
-            <RefreshCw size={15} /> Refresh
-          </button>
+          <div className="top-actions-bar">
+            <div className="bell-wrap">
+              <button
+                type="button"
+                className="outline-btn bell-btn"
+                onClick={() => setShowBellMenu(!showBellMenu)}
+              >
+                <Bell size={15} />
+                Notifications
+                {unreadCount > 0 && <span className="bell-badge">{unreadCount}</span>}
+              </button>
+
+              {showBellMenu && (
+                <div className="bell-dropdown">
+                  <div className="bell-dropdown-head">
+                    <b>Recent Notifications ({unreadCount} unread)</b>
+                    <button
+                      type="button"
+                      className="text-btn"
+                      onClick={() => {
+                        setShowBellMenu(false);
+                        setT(isAdmin ? 'billing' : isService ? 'notifications' : 'bills');
+                      }}
+                    >
+                      View all
+                    </button>
+                  </div>
+                  {notifications.length === 0 ? (
+                    <p className="muted" style={{ padding: 12 }}>No notifications yet.</p>
+                  ) : (
+                    notifications.slice(0, 6).map((n) => (
+                      <div key={n.id} className={`bell-item ${n.readAt ? 'read' : 'unread'}`}>
+                        <b>{n.title}</b>
+                        <p>{n.message}</p>
+                        {!n.readAt && (
+                          <button
+                            type="button"
+                            className="text-btn"
+                            onClick={() => markNotificationRead(n.id)}
+                          >
+                            Mark read
+                          </button>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+
+            <button className="outline-btn" onClick={load}>
+              <RefreshCw size={15} /> Refresh
+            </button>
+          </div>
         </div>
 
         {msg && (
@@ -456,10 +639,48 @@ export default function Dashboard({
           <div className="loading">Loading your workspace…</div>
         ) : (
           <>
-            {/* OVERVIEW */}
-            {t === 'bills' && isOwner && <BillingCenter />}
-            {t === 'billing' && isAdmin && <BillingCenter admin />}
+            {t === 'bills' && isOwner && <BillingCenter onNotify={loadNotifications} />}
+            {t === 'billing' && isAdmin && <BillingCenter admin prefillBilling={prefillBilling} onNotify={loadNotifications} />}
+            {t === 'notifications' && isService && <BillingCenter service onNotify={loadNotifications} />}
 
+            {t === 'warranty' && (
+              <WarrantyCenter admin={isAdmin} service={isService} onNotify={loadNotifications} />
+            )}
+
+            {/* PICKUP & DROP LIVE TRACKING TAB */}
+            {t === 'tracking' && (
+              <>
+                <div className="panel-heading">
+                  <div>
+                    <p className="eyebrow dark">LIVE VEHICLE LOGISTICS</p>
+                    <h2>Pickup & drop navigation & passkey security</h2>
+                  </div>
+                </div>
+
+                {pickupRequests.length === 0 ? (
+                  <div className="empty">
+                    <Navigation />
+                    <b>No pickup or drop bookings yet</b>
+                    <span>Enable Vehicle Pickup or Drop when submitting a service request to activate live tracking.</span>
+                  </div>
+                ) : (
+                  pickupRequests.map((req) => (
+                    <PickupNavigationTracker
+                      key={req.id}
+                      request={req}
+                      role={user?.role}
+                      onUpdated={load}
+                      onNotify={(text) => {
+                        setMsg(text);
+                        loadNotifications();
+                      }}
+                    />
+                  ))
+                )}
+              </>
+            )}
+
+            {/* OVERVIEW */}
             {t === 'overview' && (
               <>
                 <div className="stats-grid">
@@ -470,7 +691,7 @@ export default function Dashboard({
                       {stat('Service requests', stats.serviceRequests ?? requests.length, Wrench)}
                       {stat('Pending requests', stats.pendingRequests ?? requests.filter(x => x.status === 'PENDING').length, Clock3)}
                       {stat('Approved requests', stats.approvedRequests ?? requests.filter(x => x.status === 'APPROVED').length, CheckCircle2)}
-                      {stat('Upcoming appointments', stats.upcomingAppointments ?? appointments.length, CalendarDays)}
+                      {stat('Pickup/drop active', pickupRequests.length, Navigation)}
                       {stat('Completed services', stats.completedServices ?? requests.filter(x => x.status === 'COMPLETED').length, CheckCircle2)}
                       {stat('Test-drive bookings', testDrives.length, TestTube2)}
                     </>
@@ -480,18 +701,21 @@ export default function Dashboard({
                       {stat('Total requests', requests.length, Wrench)}
                       {stat('Pending requests', requests.filter(x => x.status === 'PENDING').length, Clock3)}
                       {stat('In service', requests.filter(x => x.status === 'IN_SERVICE').length, ClipboardList)}
-                      {stat('Completed requests', requests.filter(x => x.status === 'COMPLETED').length, CheckCircle2)}
+                      {stat('Pickup/drop jobs', pickupRequests.length, Navigation)}
                       {stat('Service records', records.length, FileText)}
                     </>
                   ) : (
                     <>
                       {stat('My vehicles', vehicles.length, CarFront)}
                       {stat('Service requests', requests.length, Wrench)}
-                      {stat('Pending requests', requests.filter(x => x.status === 'PENDING').length, Clock3)}
-                      {stat('Appointments', appointments.filter(x => !['CANCELLED', 'COMPLETED'].includes(x.status)).length, CalendarDays)}
+                      {stat('Active pickups', pickupRequests.length, Navigation)}
+                      {stat('Unread alerts', unreadCount, Bell)}
                     </>
                   )}
                 </div>
+
+                {/* 3 SERVICE OVERVIEW GRAPH CHARTS */}
+                <ServiceCharts analytics={analytics} requests={requests} />
 
                 {isOwner && (
                   <div className="quick-actions">
@@ -499,13 +723,13 @@ export default function Dashboard({
                       <Plus /> Add vehicle
                     </button>
                     <button onClick={() => setT('requests')}>
-                      <Wrench /> Request service
+                      <Wrench /> Book service & parts
                     </button>
-                    <button onClick={() => setT('appointments')}>
-                      <CalendarDays /> Book appointment
+                    <button onClick={() => setT('tracking')}>
+                      <Navigation /> Track pickup/drop
                     </button>
-                    <button onClick={() => setT('documents')}>
-                      <Upload /> Upload document
+                    <button onClick={() => setT('warranty')}>
+                      <ShieldCheck /> Warranty claims
                     </button>
                   </div>
                 )}
@@ -646,7 +870,7 @@ export default function Dashboard({
               </>
             )}
 
-            {/* SERVICE REQUESTS */}
+            {/* SERVICE REQUESTS + VISUAL PARTS + PICKUP/DROP BOOKING */}
             {t === 'requests' && (
               <>
                 <div className="panel-heading">
@@ -655,7 +879,7 @@ export default function Dashboard({
                       ? 'All service requests'
                       : isService
                         ? 'Workshop service requests'
-                        : 'Your service requests'}
+                        : 'Service booking & parts catalog'}
                   </h2>
 
                   <div className="panel-tools">
@@ -687,12 +911,9 @@ export default function Dashboard({
                   <form
                     id="request-form"
                     className="form-panel"
-                    onSubmit={e => {
-                      e.preventDefault();
-                      act(() => api.post('/service-requests', rform), 'Service request submitted.');
-                    }}
+                    onSubmit={submitServiceRequest}
                   >
-                    <h3>Submit a service request</h3>
+                    <h3>Book service, select parts & request pickup/drop</h3>
 
                     <div className="form-grid">
                       <label>
@@ -717,27 +938,96 @@ export default function Dashboard({
 
                       <label className="wide">
                         Problem description
-                        <textarea required value={rform.description} onChange={e => setRform({ ...rform, description: e.target.value })} />
+                        <textarea required value={rform.description} onChange={e => setRform({ ...rform, description: e.target.value })} placeholder="Describe any vibration, tyre wear, battery issue, or maintenance request..." />
                       </label>
+
+                      {/* PICKUP & DROP OPTIONS */}
+                      <div className="pickup-booking-box wide">
+                        <div className="pickup-toggles">
+                          <label className="checkbox-pill">
+                            <input
+                              type="checkbox"
+                              checked={rform.pickupRequired}
+                              onChange={e => setRform({ ...rform, pickupRequired: e.target.checked })}
+                            />
+                            <span>Request Vehicle Pickup (with Live Tracking & Passkey)</span>
+                          </label>
+                          <label className="checkbox-pill">
+                            <input
+                              type="checkbox"
+                              checked={rform.dropRequired}
+                              onChange={e => setRform({ ...rform, dropRequired: e.target.checked })}
+                            />
+                            <span>Request Vehicle Drop after Service</span>
+                          </label>
+                        </div>
+
+                        {(rform.pickupRequired || rform.dropRequired) && (
+                          <div className="form-grid" style={{ marginTop: 12 }}>
+                            {rform.pickupRequired && (
+                              <label>
+                                Pickup Address
+                                <input
+                                  required
+                                  value={rform.pickupAddress}
+                                  onChange={e => setRform({ ...rform, pickupAddress: e.target.value })}
+                                  placeholder="Flat / Street / Landmark for vehicle pickup"
+                                />
+                              </label>
+                            )}
+                            {rform.dropRequired && (
+                              <label>
+                                Drop Address
+                                <input
+                                  required
+                                  value={rform.dropAddress}
+                                  onChange={e => setRform({ ...rform, dropAddress: e.target.value })}
+                                  placeholder="Address for vehicle drop delivery"
+                                />
+                              </label>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
 
-                    <button className="btn-primary" disabled={!vehicles.length}>
-                      Submit request
+                    {/* VISUAL PARTS SELECTOR */}
+                    <div className="catalog-booking-section">
+                      <h4>Click on any part image to add it to your service request (price calculates automatically)</h4>
+                      <PartsCatalogSelector
+                        catalog={catalog}
+                        selectedItems={selectedParts}
+                        onChange={setSelectedParts}
+                      />
+                    </div>
+
+                    <button className="btn-primary" disabled={!vehicles.length} style={{ marginTop: 14 }}>
+                      Submit Service Request
+                      {selectedParts.length > 0 && ` (Est. ₹${selectedParts.reduce((s, i) => s + i.unitPrice * i.quantity, 0).toLocaleString('en-IN')})`}
                     </button>
                   </form>
                 )}
 
                 {table(
-                  ['Request', 'Vehicle', 'Service', 'Description', 'Preferred date', 'Status', 'Action'],
+                  ['Request', 'Vehicle', 'Service', 'Pickup / Drop', 'Est. Parts', 'Status', 'Action'],
                   requests
                     .filter(r => statusFilter === 'ALL' || r.status === statusFilter)
                     .map(r => (
                       <tr key={r.id}>
-                        <td>#{r.id}<small>{r.createdAt || ''}</small></td>
+                        <td>#{r.id}<small>{r.preferredDate || r.createdAt || ''}</small></td>
                         <td>{vehicleName(r.vehicleId)}</td>
-                        <td>{r.serviceType}</td>
-                        <td>{r.description || '—'}</td>
-                        <td>{r.preferredDate || '—'}</td>
+                        <td>
+                          {r.serviceType}
+                          <small>{r.description?.slice(0, 45) || '—'}</small>
+                        </td>
+                        <td>
+                          {r.pickupRequired || r.dropRequired ? (
+                            <span className="pill-info">
+                              {String(r.trackingStage || 'BOOKED').replaceAll('_', ' ')}
+                            </span>
+                          ) : 'Self drop'}
+                        </td>
+                        <td>₹{Number(r.estimatedTotal || 0).toFixed(2)}</td>
 
                         <td>
                           {isAdmin ? (
@@ -761,34 +1051,46 @@ export default function Dashboard({
                         </td>
 
                         <td>
-                          {isAdmin && (
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                             <button
+                              type="button"
                               className="text-btn"
-                              onClick={() => {
-                                const note = prompt('Admin note (optional)', r.adminNote || '');
-                                if (note !== null) {
-                                  act(
-                                    () => api.put(`/admin/service-requests/${r.id}`, { status: r.status, adminNote: note }),
-                                    'Admin note saved.'
-                                  );
-                                }
-                              }}
+                              onClick={() => openRequestDetail(r)}
                             >
-                              Add note
+                              <PackageCheck size={14} /> Parts & Track
                             </button>
-                          )}
 
-                          {isOwner && r.status === 'PENDING' && (
-                            <button
-                              className="text-btn"
-                              onClick={() => act(
-                                () => api.put(`/service-requests/${r.id}/cancel`),
-                                'Request cancelled.'
-                              )}
-                            >
-                              Cancel
-                            </button>
-                          )}
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                className="text-btn"
+                                onClick={() => {
+                                  const note = prompt('Admin note (optional)', r.adminNote || '');
+                                  if (note !== null) {
+                                    act(
+                                      () => api.put(`/admin/service-requests/${r.id}`, { status: r.status, adminNote: note }),
+                                      'Admin note saved.'
+                                    );
+                                  }
+                                }}
+                              >
+                                Note
+                              </button>
+                            )}
+
+                            {isOwner && r.status === 'PENDING' && (
+                              <button
+                                type="button"
+                                className="text-btn"
+                                onClick={() => act(
+                                  () => api.put(`/service-requests/${r.id}/cancel`),
+                                  'Request cancelled.'
+                                )}
+                              >
+                                Cancel
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -797,48 +1099,50 @@ export default function Dashboard({
             )}
 
             {/* APPOINTMENTS */}
-            {t === 'appointments' && isOwner && (
+            {t === 'appointments' && (isOwner || isAdmin) && (
               <>
                 <div className="panel-heading"><h2>Appointments</h2></div>
 
-                <form
-                  className="form-panel"
-                  onSubmit={e => {
-                    e.preventDefault();
-                    act(() => api.post('/appointments', aform), 'Appointment request submitted.');
-                  }}
-                >
-                  <h3>Book a service appointment</h3>
+                {isOwner && (
+                  <form
+                    className="form-panel"
+                    onSubmit={e => {
+                      e.preventDefault();
+                      act(() => api.post('/appointments', aform), 'Appointment request submitted.');
+                    }}
+                  >
+                    <h3>Book a service appointment</h3>
 
-                  <div className="form-grid">
-                    <label>
-                      Vehicle
-                      <select required value={aform.vehicleId} onChange={e => setAform({ ...aform, vehicleId: e.target.value })}>
-                        <option value="">Select vehicle</option>
-                        {vehicles.map(v => <option key={v.id} value={v.id}>{vehicleName(v.id)}</option>)}
-                      </select>
-                    </label>
+                    <div className="form-grid">
+                      <label>
+                        Vehicle
+                        <select required value={aform.vehicleId} onChange={e => setAform({ ...aform, vehicleId: e.target.value })}>
+                          <option value="">Select vehicle</option>
+                          {vehicles.map(v => <option key={v.id} value={v.id}>{vehicleName(v.id)}</option>)}
+                        </select>
+                      </label>
 
-                    <label>
-                      Service type
-                      <select value={aform.serviceType} onChange={e => setAform({ ...aform, serviceType: e.target.value })}>
-                        {services.map(x => <option key={x}>{x}</option>)}
-                      </select>
-                    </label>
+                      <label>
+                        Service type
+                        <select value={aform.serviceType} onChange={e => setAform({ ...aform, serviceType: e.target.value })}>
+                          {services.map(x => <option key={x}>{x}</option>)}
+                        </select>
+                      </label>
 
-                    <label>
-                      Date
-                      <input type="date" required min={new Date().toISOString().slice(0, 10)} value={aform.appointmentDate} onChange={e => setAform({ ...aform, appointmentDate: e.target.value })} />
-                    </label>
+                      <label>
+                        Date
+                        <input type="date" required min={new Date().toISOString().slice(0, 10)} value={aform.appointmentDate} onChange={e => setAform({ ...aform, appointmentDate: e.target.value })} />
+                      </label>
 
-                    <label>
-                      Time
-                      <input type="time" required value={aform.appointmentTime} onChange={e => setAform({ ...aform, appointmentTime: e.target.value })} />
-                    </label>
-                  </div>
+                      <label>
+                        Time
+                        <input type="time" required value={aform.appointmentTime} onChange={e => setAform({ ...aform, appointmentTime: e.target.value })} />
+                      </label>
+                    </div>
 
-                  <button className="btn-primary" disabled={!vehicles.length}>Request appointment</button>
-                </form>
+                    <button className="btn-primary" disabled={!vehicles.length}>Request appointment</button>
+                  </form>
+                )}
 
                 {appointments.length ? table(
                   ['Appointment', 'Vehicle', 'Service', 'Status', 'Action'],
@@ -847,9 +1151,21 @@ export default function Dashboard({
                       <td>{a.appointmentDate}<small>{a.appointmentTime}</small></td>
                       <td>{vehicleName(a.vehicleId)}</td>
                       <td>{a.serviceType}</td>
-                      <td>{status(a.status)}</td>
                       <td>
-                        {!['CANCELLED', 'COMPLETED'].includes(a.status) && (
+                        {isAdmin ? (
+                          <select
+                            value={a.status}
+                            onChange={e => act(
+                              () => api.put(`/admin/appointments/${a.id}`, { status: e.target.value }),
+                              'Appointment updated.'
+                            )}
+                          >
+                            {['PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED'].map(s => <option key={s}>{s}</option>)}
+                          </select>
+                        ) : status(a.status)}
+                      </td>
+                      <td>
+                        {isOwner && !['CANCELLED', 'COMPLETED'].includes(a.status) && (
                           <button className="text-btn" onClick={() => act(
                             () => api.put(`/appointments/${a.id}/cancel`),
                             'Appointment cancelled.'
@@ -1106,6 +1422,125 @@ export default function Dashboard({
           </>
         )}
 
+        {/* SERVICE REQUEST DETAIL MODAL (PARTS, WARRANTY START, PICKUP TRACKING & PASSKEY) */}
+        {selectedRequest && (
+          <div className="modal-backdrop" onClick={() => setSelectedRequest(null)}>
+            <div className="form-panel modal-card wide-modal" onClick={e => e.stopPropagation()}>
+              <button type="button" className="modal-close" onClick={() => setSelectedRequest(null)}>×</button>
+              <p className="eyebrow dark">SERVICE REQUEST #{selectedRequest.id}</p>
+              <h3>{vehicleName(selectedRequest.vehicleId)} · {selectedRequest.serviceType}</h3>
+              <p className="muted">{selectedRequest.description}</p>
+
+              {/* REQUESTED & ATTACHED PARTS */}
+              <div className="request-items-section">
+                <h4>Requested & Installed Parts (Warranty starts upon workshop attachment)</h4>
+                {loadingItems ? (
+                  <p className="muted">Loading parts…</p>
+                ) : requestItems.length === 0 ? (
+                  <p className="muted">No catalog parts attached to this service request yet.</p>
+                ) : (
+                  <div className="request-parts-list">
+                    {requestItems.map((it) => (
+                      <div key={it.id} className="request-part-row">
+                        <img src={it.imageUrl || '/parts/periodic-service.svg'} alt={it.itemName} />
+                        <div className="request-part-info">
+                          <b>{it.itemName} × {it.quantity}</b>
+                          <small>
+                            Price: {it.isFreeReplacement ? '₹0.00 (Free Warranty Replacement)' : `₹${Number(it.lineTotal || 0).toFixed(2)}`}
+                          </small>
+                          {it.installedAt ? (
+                            <small className="text-ok">
+                              Attached: {it.installedAt} · Warranty Expires: {it.warrantyExpiresAt}
+                            </small>
+                          ) : (
+                            <small className="muted">
+                              Pending installation ({it.warrantyDays} days warranty starts when attached)
+                            </small>
+                          )}
+                        </div>
+                        <div className="request-part-actions">
+                          <span className={`status ${String(it.itemStatus || 'REQUESTED').toLowerCase()}`}>
+                            {String(it.itemStatus || 'REQUESTED').replaceAll('_', ' ')}
+                          </span>
+                          {(isAdmin || isService) && it.itemStatus === 'REQUESTED' && (
+                            <button
+                              type="button"
+                              className="btn-primary"
+                              onClick={() => attachPart(selectedRequest.id, it.id)}
+                            >
+                              Attach / Install Part
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {(isAdmin || isService) && (
+                  <div className="catalog-booking-section">
+                    <h4>Click on part images to add parts to Request #{selectedRequest.id} (price included automatically)</h4>
+                    <PartsCatalogSelector
+                      catalog={catalog}
+                      selectedItems={staffSelectedParts}
+                      onChange={setStaffSelectedParts}
+                    />
+                    <div className="action-btn-row" style={{ marginTop: 12 }}>
+                      {staffSelectedParts.length > 0 && (
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          onClick={() => addPartsToExistingRequest(selectedRequest.id)}
+                        >
+                          Add Selected Parts (₹{staffSelectedParts.reduce((s, i) => s + i.unitPrice * i.quantity, 0).toLocaleString('en-IN')})
+                        </button>
+                      )}
+                      {isService && (
+                        <button
+                          type="button"
+                          className="outline-btn"
+                          onClick={() => sendToAdminForBilling(selectedRequest.id, true)}
+                        >
+                          Send All Parts & Service Data to Admin
+                        </button>
+                      )}
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          className="outline-btn"
+                          onClick={() => {
+                            const reqToBill = selectedRequest;
+                            setSelectedRequest(null);
+                            setPrefillBilling({
+                              ownerId: reqToBill.ownerId,
+                              serviceRequestId: reqToBill.id
+                            });
+                            setT('billing');
+                          }}
+                        >
+                          Generate Bill for User
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {(selectedRequest.pickupRequired || selectedRequest.dropRequired) && (
+                <PickupNavigationTracker
+                  request={selectedRequest}
+                  role={user?.role}
+                  onUpdated={load}
+                  onNotify={(text) => {
+                    setMsg(text);
+                    loadNotifications();
+                  }}
+                />
+              )}
+            </div>
+          </div>
+        )}
+
         {/* VEHICLE MODAL */}
         {showVehicle && isOwner && (
           <div className="modal-backdrop" onClick={() => setShowVehicle(false)}>
@@ -1160,7 +1595,7 @@ export default function Dashboard({
 
                 <label>
                   Warranty status
-                  <select value={vform.warrantyStatus || 'Unknown'} onChange={e => setVform({ ...vform, warrantyStatus: e.target.value })}>
+                  <select value={vform.warrantyStatus || 'Unknown'} onChange={e => setVform({ ...vform, warrantyStatus: e.target.value })} >
                     {['Unknown', 'Active', 'Expired', 'Not applicable'].map(x => <option key={x}>{x}</option>)}
                   </select>
                 </label>

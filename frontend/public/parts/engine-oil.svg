@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180">
+  <rect width="240" height="180" rx="14" fill="#eef3f9"/>
+  <ellipse cx="120" cy="152" rx="46" ry="9" fill="#0d1b2a" opacity="0.14"/>
+  <rect x="108" y="26" width="24" height="14" rx="3" fill="#e03e3e"/>
+  <path d="M96 40 H144 L162 62 V142 C162 146 158 150 154 150 H86 C82 150 78 146 78 142 V62 Z" fill="#13283d"/>
+  <path d="M142 52 H152 V76 H142 Z" rx="4" fill="#eef3f9"/>
+  <rect x="90" y="78" width="60" height="48" rx="6" fill="#f7b924"/>
+  <text x="120" y="99" fill="#13283d" font-family="Arial,sans-serif" font-size="13" font-weight="800" text-anchor="middle">5W-30</text>
+  <text x="120" y="115" fill="#13283d" font-family="Arial,sans-serif" font-size="9" font-weight="700" text-anchor="middle">SYNTHETIC</text>
+</svg>

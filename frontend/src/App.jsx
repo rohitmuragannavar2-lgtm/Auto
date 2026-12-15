@@ -28,6 +28,8 @@ import ModelDetails from './pages/ModelDetails';
 import Innovation from './pages/Innovation';
 import Discover from './pages/Discover';
 import TestDrive from './pages/TestDrive';
+import PaymentProcessing from './pages/PaymentProcessing';
+import PaymentCompleted from './pages/PaymentCompleted';
 
 function getDashboardPath(role) {
   const normalizedRole = String(role || '').toUpperCase();
@@ -163,6 +165,24 @@ export default function App() {
           element={
             <Guard role="ADMIN">
               <Dashboard admin />
+            </Guard>
+          }
+        />
+
+        {/* OWNER RAZORPAY PAYMENT PAGES */}
+        <Route
+          path="/payment/processing"
+          element={
+            <Guard role="OWNER">
+              <PaymentProcessing />
+            </Guard>
+          }
+        />
+        <Route
+          path="/payment/completed"
+          element={
+            <Guard role="OWNER">
+              <PaymentCompleted />
             </Guard>
           }
         />
