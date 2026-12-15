@@ -144,7 +144,12 @@ a{text-decoration:none;color:inherit}button{cursor:pointer}button:disabled{opaci
 .passkey-input-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .passkey-input-row select,.passkey-input-row input{padding:9px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px}
 .passkey-input-row input{flex:1;min-width:150px}
-.team-dispatch-panel{margin-top:18px;padding-top:16px;border-top:1px dashed #cbd5e1;display:grid;gap:16px}
+.team-dispatch-panel{margin-top:18px;padding-top:18px;border-top:1px dashed #cbd5e1;display:grid;gap:20px}
+.dispatch-form h4,.stage-controls h4{margin:0 0 14px;font:700 14px Manrope,sans-serif;color:#101923}
+.dispatch-form label{display:flex;flex-direction:column;gap:7px;font-size:11px;font-weight:700;color:#475564;margin-bottom:14px}
+.dispatch-form input,.dispatch-form select{width:100%;border:1px solid #dce2e8;border-radius:8px;background:#fff;padding:11px 12px;font-size:12px;color:#182432;outline:none;box-sizing:border-box}
+.dispatch-form input:focus,.dispatch-form select:focus{border-color:#2878d5;box-shadow:0 0 0 3px rgba(40,120,213,.12)}
+.dispatch-form input[type="file"]{padding:9px 10px;background:#f8fafc}
 .stage-btn-grid{display:flex;flex-wrap:wrap;gap:8px}
 
 /* Request Parts Modal */
