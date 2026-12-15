@@ -68,7 +68,6 @@ const tabsService = [
   ['overview', 'Overview', LayoutDashboard],
   ['vehicles', 'All vehicles', CarFront],
   ['requests', 'Service requests', Wrench],
-  ['tracking', 'Pickup & tracking', Navigation],
   ['warranty', 'Part warranties', ShieldCheck],
   ['history', 'Service records', ClipboardList],
   ['notifications', 'Notifications', Bell]
@@ -1812,7 +1811,7 @@ export default function Dashboard({
                 )}
               </div>
 
-              {(selectedRequest.pickupRequired || selectedRequest.dropRequired) && (
+              {(isAdmin || isOwner) && (selectedRequest.pickupRequired || selectedRequest.dropRequired) && (
                 <PickupNavigationTracker
                   request={selectedRequest}
                   role={user?.role}
